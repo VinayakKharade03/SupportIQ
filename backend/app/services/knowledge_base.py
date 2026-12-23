@@ -143,6 +143,8 @@ def _product_chunks():
             db.query(ProductDocument, Product)
             .join(Product, Product.id == ProductDocument.product_id)
             .filter(Product.is_active.is_(True))
+            # generated catalog documents are templates: they would crowd out real facts
+            .filter((Product.slug.is_(None)) | (~Product.slug.like("gen-%")))
             .order_by(Product.id, ProductDocument.doc_type)
             .all()
         )

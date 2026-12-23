@@ -1,7 +1,8 @@
-﻿from sqlalchemy import Column, Integer, String, Numeric, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Numeric, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+from app.models import catalog  # noqa: F401
 
 
 class Order(Base):
@@ -24,5 +25,6 @@ class OrderItem(Base):
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     quantity = Column(Integer, nullable=False, default=1)
     unit_price = Column(Numeric(10, 2), nullable=False)
+    variant_id = Column(Integer, ForeignKey("product_variants.id"), index=True, nullable=True)
 
     order = relationship("Order", back_populates="items")

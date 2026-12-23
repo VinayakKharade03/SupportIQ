@@ -5,6 +5,7 @@
 from sqlalchemy.orm import deferred, relationship
 
 from app.database import Base
+from app.models import catalog  # noqa: F401
 
 
 class Product(Base):
@@ -27,6 +28,10 @@ class Product(Base):
     mrp = Column(Numeric(10, 2), nullable=True)
     highlights = Column(JSON, nullable=True)
     in_the_box = Column(JSON, nullable=True)
+
+    sku = Column(String(40), unique=True, index=True, nullable=True)
+    category_id = Column(Integer, ForeignKey("categories.id"), index=True, nullable=True)
+    brand_id = Column(Integer, ForeignKey("brands.id"), index=True, nullable=True)
 
     specs = relationship(
         "ProductSpec", back_populates="product",

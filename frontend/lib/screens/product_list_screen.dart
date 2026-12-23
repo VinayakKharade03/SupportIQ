@@ -14,35 +14,78 @@ class ProductListScreen extends StatefulWidget {
 }
 
 class _ProductListScreenState extends State<ProductListScreen> {
+  static const _pageSize = 50;
+
+  final _scroll = ScrollController();
   List<Map<String, dynamic>> _products = [];
-  bool _loading = true;
+  List<Map<String, dynamic>> _groups = [];
+  String? _group; // main category, null = all
+  String? _category; // subcategory, null = all in the group
+  bool _loading = false;
+  bool _hasMore = true;
   String? _error;
-  String? _category; // null = all
+  int _request = 0; // ignores replies for an old filter
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 400 && _error == null) _loadMore();
+    });
+    _reload();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<List<Map<String, dynamic>>> _getList(String path) async {
+    final res = await http
+        .get(Uri.parse('$apiBaseUrl$path'))
+        .timeout(const Duration(seconds: 15));
+    if (res.statusCode != 200) {
+      throw Exception('Server returned ${res.statusCode}');
+    }
+    return (jsonDecode(res.body) as List<dynamic>).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> _reload() {
+    _request++;
+    setState(() {
+      _products = [];
+      _loading = false;
+      _hasMore = true;
+      _error = null;
+    });
+    return _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || !_hasMore) return;
+    final request = _request;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final res = await http
-          .get(Uri.parse('$apiBaseUrl/products?limit=100'))
-          .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) {
-        throw Exception('Server returned ${res.statusCode}');
-      }
-      final data = jsonDecode(res.body) as List<dynamic>;
+      if (_groups.isEmpty) _groups = await _getList('/products/categories');
+      final filter = _category != null
+          ? '&category=$_category'
+          : _group != null
+              ? '&group=$_group'
+              : '';
+      final page = await _getList(
+          '/products?limit=$_pageSize&offset=${_products.length}$filter');
+      if (!mounted || request != _request) return;
       setState(() {
-        _products = data.cast<Map<String, dynamic>>();
+        _products = [..._products, ...page];
+        _hasMore = page.length == _pageSize;
         _loading = false;
       });
     } catch (e) {
+      if (!mounted || request != _request) return;
       setState(() {
         _error = 'Could not load products: $e';
         _loading = false;
@@ -50,89 +93,89 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
   }
 
+  void _select(String? group, String? category) {
+    _group = group;
+    _category = category;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _reload();
+  }
+
   String _money(num v) => 'Rs ${v.toStringAsFixed(0)}';
+
+  Widget _chips(List<Widget> chips) => SizedBox(
+        height: 56,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          children: [
+            for (final chip in chips)
+              Padding(padding: const EdgeInsets.only(right: 8), child: chip),
+          ],
+        ),
+      );
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
+      label: Text(label), selected: selected, onSelected: (_) => onTap());
+
+  Widget _footer() {
+    if (_error != null) {
+      return Column(children: [
+        Text(_error!),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: _loadMore, child: const Text('Retry')),
+      ]);
+    }
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_products.isEmpty) return const Center(child: Text('No products here'));
+    return const SizedBox.shrink();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final categories = _products
-        .map((p) => p['category'] as String)
-        .toSet()
-        .toList()
-      ..sort();
-    final shown = _category == null
-        ? _products
-        : _products.where((p) => p['category'] == _category).toList();
+    final children = <Map<String, dynamic>>[
+      for (final g in _groups)
+        if (g['slug'] == _group)
+          ...(g['children'] as List<dynamic>).cast<Map<String, dynamic>>(),
+    ];
 
     return PopScope(
-      canPop: _category == null,
+      canPop: _group == null,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) setState(() => _category = null);
+        if (!didPop) _select(_category == null ? null : _group, null);
       },
-      child: _scaffold(categories, shown),
-    );
-  }
-
-  Widget _scaffold(
-      List<String> categories, List<Map<String, dynamic>> shown) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Products')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                          onPressed: _load, child: const Text('Retry')),
-                    ],
-                  ),
-                )
-              : Column(
-                  children: [
-                    SizedBox(
-                      height: 56,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: const Text('All'),
-                              selected: _category == null,
-                              onSelected: (_) =>
-                                  setState(() => _category = null),
-                            ),
-                          ),
-                          for (final c in categories)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(c),
-                                selected: _category == c,
-                                onSelected: (_) =>
-                                    setState(() => _category = c),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: _load,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: shown.length,
-                          itemBuilder: (context, i) => _card(shown[i]),
-                        ),
-                      ),
-                    ),
-                  ],
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Products')),
+        body: Column(
+          children: [
+            _chips([
+              _chip('All', _group == null, () => _select(null, null)),
+              for (final g in _groups)
+                _chip(g['name'] as String, _group == g['slug'],
+                    () => _select(g['slug'] as String, null)),
+            ]),
+            if (_group != null)
+              _chips([
+                _chip('All', _category == null, () => _select(_group, null)),
+                for (final c in children)
+                  _chip(c['name'] as String, _category == c['slug'],
+                      () => _select(_group, c['slug'] as String)),
+              ]),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _reload,
+                child: ListView.builder(
+                  controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(12),
+                  itemCount: _products.length + 1,
+                  itemBuilder: (context, i) =>
+                      i < _products.length ? _card(_products[i]) : _footer(),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -172,7 +215,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 child: imageUrl == null
                     ? Container(
                         color: Colors.grey.shade200,
-                        child: const Icon(Icons.headphones, size: 40),
+                        child: const Icon(Icons.shopping_bag_outlined, size: 40),
                       )
                     : Image.network(
                         '$apiBaseUrl$imageUrl',

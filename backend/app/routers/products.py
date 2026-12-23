@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.product import Product, ProductImage
-from app.models.catalog import ProductVariant
+from app.models.catalog import Category, ProductVariant
 from app.schemas.product import ProductDetail, ProductOut, VariantOut
 
 router = APIRouter()
@@ -21,6 +21,7 @@ def _image_url(image_id: int) -> str:
 @router.get("", response_model=List[ProductOut])
 def list_products(
     category: Optional[str] = None,
+    group: Optional[str] = None,
     brand: Optional[str] = None,
     subcategory: Optional[str] = None,
     limit: int = Query(50, ge=1, le=100),
@@ -30,6 +31,10 @@ def list_products(
     query = db.query(Product).filter(Product.is_active.is_(True))
     if category:
         query = query.filter(Product.category == category)
+    if group:
+        parent = db.query(Category.id).filter(Category.slug == group, Category.parent_id.is_(None))
+        children = db.query(Category.id).filter(Category.parent_id.in_(parent))
+        query = query.filter(Product.category_id.in_(children))
     if brand:
         query = query.filter(func.lower(Product.brand) == brand.lower())
     if subcategory:
@@ -53,6 +58,26 @@ def list_products(
         item.image_url = _image_url(image_id) if image_id else None
         out.append(item)
     return out
+
+
+@router.get("/categories")
+def list_categories(db: Session = Depends(get_db)):
+    counts = dict(
+        db.query(Product.category_id, func.count(Product.id))
+        .filter(Product.is_active.is_(True))
+        .group_by(Product.category_id)
+        .all()
+    )
+    rows = db.query(Category).order_by(Category.id).all()
+    tree = []
+    for parent in (c for c in rows if c.parent_id is None):
+        children = [
+            {"slug": c.slug, "name": c.name, "count": counts[c.id]}
+            for c in rows if c.parent_id == parent.id and counts.get(c.id)
+        ]
+        if children:
+            tree.append({"slug": parent.slug, "name": parent.name, "children": children})
+    return tree
 
 
 @router.get("/images/{image_id}")

@@ -21,9 +21,11 @@ PRICE_LIMIT = re.compile(r"(?:under|below|less than|within|upto|up to)\s*(?:rs\.
 QUANTITY = re.compile(r"(?<![\d.])(\d{1,2})(?!\d|\.\d)")
 FILLER = re.compile(
     r"\b(?:add|put|to|in|my|cart|buy|purchase|order|i|want|get|need|the|a|an|some|pair|"
-    r"please|checkout|looking|for|me|how|much|is|price|of|cost|cheap|cheapest)\b"
+    r"please|checkout|looking|for|me|how|much|is|price|of|cost|cheap|cheapest|show|suggest|recommend|do|you|have|sell|options|can)\b"
 )
 ADD_WORDS = ("add", "put", "buy", "purchase", "order", "get", "want", "need")
+ADD_PATTERN = re.compile(r"\b(?:" + "|".join(ADD_WORDS) + r")\b")
+BROWSE_ONLY = re.compile(r"\b(?:suggest|recommend|which|show|options|looking for|do you)\b")
 
 
 def get_optional_user(
@@ -64,7 +66,7 @@ def _find_products(text: str):
         return [], quantity, False
 
     wants_cheapest = "cheap" in text
-    results = [r for r in search_products(query, top_k=5) if r["score"] >= MIN_SCORE]
+    results = [r for r in search_products(query, top_k=50 if price_limit is not None else 5) if r["score"] >= MIN_SCORE]
     if price_limit is not None:
         results = [r for r in results if r["price"] <= price_limit]
     if wants_cheapest:
@@ -105,11 +107,11 @@ def handle_order(message: str, user: User | None = None, db: Session | None = No
 
     # 3. Product search: browse or add
     products, quantity, _ = _find_products(text)
-    wants_to_add = any(w in text for w in ADD_WORDS)
+    wants_to_add = bool(ADD_PATTERN.search(text)) and not BROWSE_ONLY.search(text)
     print(f"[ORDER] action={'add' if wants_to_add else 'browse'} matches={[p['name'] for p in products]}")
 
     if not products:
-        return "I couldn't find a matching product. Could you tell me what kind of product you're looking for, like earbuds, a speaker, or a soundbar?"
+        return "I couldn't find a matching product. Could you tell me what kind of product you're looking for, like shoes, rice, or a laptop?"
 
     if not wants_to_add:
         lines = [f"- {p['name']}: Rs {p['price']:.0f}" for p in products[:3]]

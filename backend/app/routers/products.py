@@ -1,4 +1,4 @@
-﻿from typing import List, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func
@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.product import Product, ProductImage
-from app.schemas.product import ProductDetail, ProductOut
+from app.models.catalog import ProductVariant
+from app.schemas.product import ProductDetail, ProductOut, VariantOut
 
 router = APIRouter()
 
@@ -83,4 +84,6 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
         image.url = _image_url(image.id)
     primary = next((i for i in detail.images if i.is_primary), None)
     detail.image_url = primary.url if primary else None
+    rows = db.query(ProductVariant).filter(ProductVariant.product_id == product.id).order_by(ProductVariant.id)
+    detail.variants = [VariantOut.model_validate(v) for v in rows]
     return detail

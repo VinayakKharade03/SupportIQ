@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
@@ -45,9 +45,20 @@ class ImageOut(BaseModel):
     url: str | None = None
 
 
+class VariantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    size: str
+    colour: str
+    price: float
+    stock: int
+
+
 class ProductDetail(ProductOut):
     highlights: list[str] | None = None
     in_the_box: list[str] | None = None
     specs: list[SpecOut] = []
     documents: list[DocumentOut] = []
     images: list[ImageOut] = []
+    variants: list[VariantOut] = []

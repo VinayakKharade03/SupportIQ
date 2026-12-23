@@ -9,6 +9,7 @@ from app.models.product import Product
 from app.models.user import User
 from app.routers.orders import get_current_user
 from app.schemas.my_order import MyOrderDetail, MyOrderItem, MyOrderSummary
+from app.services.variants import item_name, lock_rows
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ def _detail(db: Session, order: Order) -> MyOrderDetail:
         items.append(
             MyOrderItem(
                 product_id=i.product_id,
-                name=product.name if product else "Unknown",
+                name=item_name(db, product, i.variant_id),
                 quantity=i.quantity,
                 unit_price=float(i.unit_price),
                 line_total=float(i.unit_price * i.quantity),
@@ -103,13 +104,10 @@ def cancel_my_order(
         )
 
     for item in sorted(order.items, key=lambda i: i.product_id):
-        product = (
-            db.query(Product)
-            .filter(Product.id == item.product_id)
-            .with_for_update()
-            .one()
-        )
+        product, variant = lock_rows(db, item)
         product.stock += item.quantity
+        if variant:
+            variant.stock += item.quantity
 
     order.status = "cancelled"
     db.commit()

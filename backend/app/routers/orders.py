@@ -11,6 +11,8 @@ from app.models.user import User
 from app.models.product import Product
 from app.models.order import Order, OrderItem
 from app.services.security import decode_access_token
+from app.models.catalog import ProductVariant
+from app.services.variants import item_name, lock_rows
 
 router = APIRouter()
 bearer = HTTPBearer()
@@ -19,10 +21,12 @@ bearer = HTTPBearer()
 class CartAdd(BaseModel):
     product_id: int
     quantity: int = Field(default=1, gt=0)
+    variant_id: int | None = None
 
 
 class CartRemove(BaseModel):
     product_id: int
+    variant_id: int | None = None
 
 
 def get_current_user(
@@ -66,7 +70,8 @@ def cart_view(db: Session, order):
         items.append(
             {
                 "product_id": i.product_id,
-                "name": product.name if product else "Unknown",
+                "variant_id": i.variant_id,
+                "name": item_name(db, product, i.variant_id),
                 "quantity": i.quantity,
                 "unit_price": float(i.unit_price),
                 "line_total": float(i.unit_price * i.quantity),
@@ -88,19 +93,29 @@ def add_to_cart(body: CartAdd, user: User = Depends(get_current_user), db: Sessi
     if not product.is_active:
         raise HTTPException(status_code=400, detail=f"{product.name} is no longer available")
 
+    variant = None
+    if body.variant_id is not None:
+        variant = db.get(ProductVariant, body.variant_id)
+        if variant is None or variant.product_id != product.id:
+            raise HTTPException(status_code=404, detail="Option not found")
+    elif db.query(ProductVariant).filter(ProductVariant.product_id == product.id).first():
+        raise HTTPException(status_code=400, detail=f"Please choose a size or colour for {product.name}")
+    stock = variant.stock if variant else product.stock
+    price = variant.price if variant else product.price
+
     order = get_pending_order(db, user.id, create=True)
-    item = next((i for i in order.items if i.product_id == body.product_id), None)
+    item = next((i for i in order.items if i.product_id == body.product_id and i.variant_id == body.variant_id), None)
     new_qty = body.quantity + (item.quantity if item else 0)
 
-    if new_qty > product.stock:
-        raise HTTPException(status_code=400, detail=f"Only {product.stock} in stock for {product.name}")
+    if new_qty > stock:
+        raise HTTPException(status_code=400, detail=f"Only {stock} in stock for {product.name}")
 
     if item:
         item.quantity = new_qty
-        item.unit_price = product.price
+        item.unit_price = price
     else:
         order.items.append(
-            OrderItem(product_id=product.id, quantity=body.quantity, unit_price=product.price)
+            OrderItem(product_id=product.id, variant_id=body.variant_id, quantity=body.quantity, unit_price=price)
         )
 
     recalc_total(order)
@@ -116,11 +131,15 @@ def view_cart(user: User = Depends(get_current_user), db: Session = Depends(get_
 @router.post("/cart/remove")
 def remove_from_cart(body: CartRemove, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     order = get_pending_order(db, user.id)
-    item = next((i for i in order.items if i.product_id == body.product_id), None) if order else None
-    if not item:
+    matches = [
+        i for i in order.items
+        if i.product_id == body.product_id and body.variant_id in (None, i.variant_id)
+    ] if order else []
+    if not matches:
         raise HTTPException(status_code=404, detail="Item not in cart")
 
-    order.items.remove(item)
+    for item in matches:
+        order.items.remove(item)
     recalc_total(order)
     db.commit()
     return cart_view(db, get_pending_order(db, user.id))
@@ -145,16 +164,14 @@ def confirm_order(user: User = Depends(get_current_user), db: Session = Depends(
             + ". Please remove them and try again.",
         )
 
-    for item in order.items:
-        product = (
-            db.query(Product)
-            .filter(Product.id == item.product_id)
-            .with_for_update()
-            .one()
-        )
-        if product.stock < item.quantity:
-            raise HTTPException(status_code=400, detail=f"Not enough stock for {product.name}")
+    for item in sorted(order.items, key=lambda i: (i.product_id, i.variant_id or 0)):
+        product, variant = lock_rows(db, item)
+        if (variant or product).stock < item.quantity:
+            name = item_name(db, product, item.variant_id)
+            raise HTTPException(status_code=400, detail=f"Not enough stock for {name}")
         product.stock -= item.quantity
+        if variant:
+            variant.stock -= item.quantity
 
     order.status = "confirmed"
     recalc_total(order)

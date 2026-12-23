@@ -63,7 +63,7 @@ def _names(items):
 
 def _remove_item(item, user, db):
     try:
-        cart = remove_from_cart(CartRemove(product_id=item["product_id"]), user=user, db=db)
+        cart = remove_from_cart(CartRemove(product_id=item["product_id"], variant_id=item["variant_id"]), user=user, db=db)
     except HTTPException as e:
         return str(e.detail)
     if not cart["items"]:
@@ -79,7 +79,7 @@ def _remove(text, user, db):
     if CLEAR_CART.search(text) or REMOVE_ALL.search(text):
         for item in items:
             try:
-                remove_from_cart(CartRemove(product_id=item["product_id"]), user=user, db=db)
+                remove_from_cart(CartRemove(product_id=item["product_id"], variant_id=item["variant_id"]), user=user, db=db)
             except HTTPException as e:
                 return str(e.detail)
         return "I've emptied your cart."

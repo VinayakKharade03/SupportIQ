@@ -15,6 +15,7 @@ from app.schemas.admin_order import (
     OrderStatusUpdate,
 )
 from app.services.permissions import require_admin
+from app.services.variants import item_name, lock_rows
 
 router = APIRouter(dependencies=[Depends(require_admin)])
 
@@ -45,7 +46,7 @@ def _detail(db: Session, order: Order) -> AdminOrderDetail:
         items.append(
             AdminOrderItemOut(
                 product_id=i.product_id,
-                name=product.name if product else "Unknown",
+                name=item_name(db, product, i.variant_id),
                 quantity=i.quantity,
                 unit_price=float(i.unit_price),
                 line_total=float(i.unit_price * i.quantity),
@@ -110,13 +111,10 @@ def update_order_status(
 
     if body.status == "cancelled":
         for item in order.items:
-            product = (
-                db.query(Product)
-                .filter(Product.id == item.product_id)
-                .with_for_update()
-                .one()
-            )
+            product, variant = lock_rows(db, item)
             product.stock += item.quantity
+            if variant:
+                variant.stock += item.quantity
 
     order.status = body.status
     db.commit()

@@ -50,32 +50,32 @@ class CartProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> add(int productId, {int quantity = 1}) async {
+  Future<bool> add(int productId, {int quantity = 1, int? variantId}) async {
     return _run(() async {
       final res = await api.send('POST', '/orders/cart/add',
-          body: {'product_id': productId, 'quantity': quantity});
+          body: {'product_id': productId, 'quantity': quantity, 'variant_id': variantId});
       _apply(api.decode(res));
     });
   }
 
-  Future<bool> remove(int productId) async {
+  Future<bool> remove(int productId, {int? variantId}) async {
     return _run(() async {
       final res = await api.send('POST', '/orders/cart/remove',
-          body: {'product_id': productId});
+          body: {'product_id': productId, 'variant_id': variantId});
       _apply(api.decode(res));
     });
   }
 
   /// Sets a line to an exact quantity. Quantity 0 removes the line.
   /// The API has no update endpoint, so this is remove then add.
-  Future<bool> setQuantity(int productId, int quantity) async {
+  Future<bool> setQuantity(int productId, int quantity, {int? variantId}) async {
     final ok = await _run(() async {
       final res = await api.send('POST', '/orders/cart/remove',
-          body: {'product_id': productId});
+          body: {'product_id': productId, 'variant_id': variantId});
       _apply(api.decode(res));
       if (quantity > 0) {
         final res2 = await api.send('POST', '/orders/cart/add',
-            body: {'product_id': productId, 'quantity': quantity});
+            body: {'product_id': productId, 'quantity': quantity, 'variant_id': variantId});
         _apply(api.decode(res2));
       }
     });

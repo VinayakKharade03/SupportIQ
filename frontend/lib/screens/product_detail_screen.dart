@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +22,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   bool _loading = true;
   String? _error;
   int _imageIndex = 0;
+  int? _variantId;
+
+  Map<String, dynamic>? get _variant {
+    for (final v in _list('variants')) {
+      if (v['id'] == _variantId) return v;
+    }
+    return null;
+  }
+
+  String _optionLabel(Map<String, dynamic> v) => [v['size'], v['colour']]
+      .where((x) => x != null && x != '')
+      .join(', ');
 
   @override
   void initState() {
@@ -63,7 +75,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final cart = context.read<CartProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
-    final ok = await cart.add(widget.productId);
+    final ok = await cart.add(widget.productId, variantId: _variantId);
     messenger.hideCurrentSnackBar();
     if (ok) {
       messenger.showSnackBar(SnackBar(
@@ -91,7 +103,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<CartProvider>();
-    final stock = (_p?['stock'] as num?)?.toInt() ?? 0;
+    final stock = ((_variant ?? _p)?['stock'] as num?)?.toInt() ?? 0;
+    final needsChoice = _list('variants').isNotEmpty && _variant == null;
     return Scaffold(
       appBar: AppBar(
         title: Text(_p?['name'] as String? ?? widget.title ?? 'Product'),
@@ -130,9 +143,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: FilledButton.icon(
-                  onPressed: (stock > 0 && !cart.busy) ? _addToCart : null,
+                  onPressed: (stock > 0 && !needsChoice && !cart.busy) ? _addToCart : null,
                   icon: const Icon(Icons.add_shopping_cart),
-                  label: Text(stock > 0 ? 'Add to cart' : 'Out of stock'),
+                  label: Text(stock <= 0
+                      ? 'Out of stock'
+                      : needsChoice
+                          ? 'Choose an option'
+                          : 'Add to cart'),
                 ),
               ),
             ),
@@ -149,9 +166,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final brand = p['brand'] as String?;
     final tagline = p['tagline'] as String?;
     final description = p['description'] as String?;
-    final price = p['price'] as num;
+    final price = (_variant ?? p)['price'] as num;
     final mrp = p['mrp'] as num?;
-    final stock = (p['stock'] as num?)?.toInt() ?? 0;
+    final stock = ((_variant ?? p)['stock'] as num?)?.toInt() ?? 0;
     final discount = (mrp != null && mrp > price)
         ? (((mrp - price) / mrp) * 100).round()
         : null;
@@ -178,7 +195,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 child: images.isEmpty
                     ? Container(
                         color: Colors.grey.shade200,
-                        child: const Icon(Icons.headphones, size: 72),
+                        child: const Icon(Icons.shopping_bag_outlined, size: 72),
                       )
                     : Image.network(
                         '$apiBaseUrl${images[safeIndex]['url']}',
@@ -257,6 +274,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       ? Colors.green.shade700
                       : Colors.red.shade700),
             ),
+            if (_list('variants').isNotEmpty) ...[
+              _heading(context, 'Choose an option'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final v in _list('variants'))
+                    ChoiceChip(
+                      label: Text(_optionLabel(v)),
+                      selected: v['id'] == _variantId,
+                      onSelected: (v['stock'] as num) > 0
+                          ? (_) => setState(() => _variantId = v['id'] as int)
+                          : null,
+                    ),
+                ],
+              ),
+            ],
             if (description != null && description.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(description),

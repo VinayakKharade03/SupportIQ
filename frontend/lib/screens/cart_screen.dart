@@ -99,7 +99,7 @@ class _CartScreenState extends State<CartScreen> {
                                         ? null
                                         : () => cart.setQuantity(
                                             (it['product_id'] as num).toInt(),
-                                            (it['quantity'] as num).toInt() - 1),
+                                            (it['quantity'] as num).toInt() - 1, variantId: (it['variant_id'] as num?)?.toInt()),
                                   ),
                                   Text('${it['quantity']}',
                                       style: Theme.of(context)
@@ -110,8 +110,7 @@ class _CartScreenState extends State<CartScreen> {
                                     icon: const Icon(Icons.add_circle_outline),
                                     onPressed: cart.busy
                                         ? null
-                                        : () => cart.add(
-                                            (it['product_id'] as num).toInt()),
+                                        : () => cart.add((it['product_id'] as num).toInt(), variantId: (it['variant_id'] as num?)?.toInt()),
                                   ),
                                   const SizedBox(width: 8),
                                   SizedBox(
@@ -128,8 +127,7 @@ class _CartScreenState extends State<CartScreen> {
                                     icon: const Icon(Icons.close),
                                     onPressed: cart.busy
                                         ? null
-                                        : () => cart.remove(
-                                            (it['product_id'] as num).toInt()),
+                                        : () => cart.remove((it['product_id'] as num).toInt(), variantId: (it['variant_id'] as num?)?.toInt()),
                                   ),
                                 ],
                               ),

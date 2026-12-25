@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 from logging.config import fileConfig
 
@@ -16,6 +16,7 @@ from app.database import Base
 from app.models.user import User  # noqa: F401
 from app.models.product import Product  # noqa: F401
 from app.models.catalog import Category, Brand  # noqa: F401
+from app.models.history import OrderStatusHistory, StockMovement  # noqa: F401
 from app.models.order import Order, OrderItem  # noqa: F401
 from app.models.ticket import Ticket  # noqa: F401
 from app.models.refresh_token import RefreshToken  # noqa: F401

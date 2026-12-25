@@ -1,4 +1,4 @@
-﻿from typing import List, Literal, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, selectinload
@@ -10,6 +10,7 @@ from app.models.user import User
 from app.routers.orders import get_current_user
 from app.schemas.my_order import MyOrderDetail, MyOrderItem, MyOrderSummary
 from app.services.variants import item_name, lock_rows
+from app.services.history import record
 
 router = APIRouter()
 
@@ -109,6 +110,7 @@ def cancel_my_order(
         if variant:
             variant.stock += item.quantity
 
+    record(db, order, "cancelled", user.id)
     order.status = "cancelled"
     db.commit()
     db.refresh(order)

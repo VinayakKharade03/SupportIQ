@@ -1,4 +1,4 @@
-﻿from decimal import Decimal
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,6 +13,7 @@ from app.models.order import Order, OrderItem
 from app.services.security import decode_access_token
 from app.models.catalog import ProductVariant
 from app.services.variants import item_name, lock_rows
+from app.services.history import record
 
 router = APIRouter()
 bearer = HTTPBearer()
@@ -173,6 +174,7 @@ def confirm_order(user: User = Depends(get_current_user), db: Session = Depends(
         if variant:
             variant.stock -= item.quantity
 
+    record(db, order, "confirmed", user.id)
     order.status = "confirmed"
     recalc_total(order)
     db.commit()

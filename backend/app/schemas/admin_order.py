@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 from typing import List, Literal
 
 from pydantic import BaseModel
@@ -25,9 +25,17 @@ class AdminOrderItemOut(BaseModel):
     line_total: float
 
 
+class StatusChange(BaseModel):
+    from_status: str
+    to_status: str
+    changed_by_email: str | None = None
+    changed_at: datetime | None = None
+
+
 class AdminOrderDetail(AdminOrderSummary):
     user_name: str | None = None
     items: List[AdminOrderItemOut]
+    history: List[StatusChange] = []
 
 
 class OrderStatusUpdate(BaseModel):

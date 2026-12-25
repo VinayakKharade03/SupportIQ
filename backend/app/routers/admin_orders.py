@@ -1,4 +1,4 @@
-﻿from typing import List, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, selectinload
@@ -11,11 +11,15 @@ from app.schemas.admin_order import (
     AdminOrderDetail,
     AdminOrderItemOut,
     AdminOrderSummary,
+    StatusChange,
     OrderStatus,
     OrderStatusUpdate,
 )
 from app.services.permissions import require_admin
 from app.services.variants import item_name, lock_rows
+from app.services.history import record
+from app.routers.orders import get_current_user
+from app.models.history import OrderStatusHistory
 
 router = APIRouter(dependencies=[Depends(require_admin)])
 
@@ -52,9 +56,21 @@ def _detail(db: Session, order: Order) -> AdminOrderDetail:
                 line_total=float(i.unit_price * i.quantity),
             )
         )
+    rows = (
+        db.query(OrderStatusHistory, User.email)
+        .outerjoin(User, User.id == OrderStatusHistory.changed_by)
+        .filter(OrderStatusHistory.order_id == order.id)
+        .order_by(OrderStatusHistory.id)
+        .all()
+    )
+    history = [
+        StatusChange(from_status=h.from_status, to_status=h.to_status,
+                     changed_by_email=email, changed_at=h.changed_at)
+        for h, email in rows
+    ]
     base = _summary(order, user).model_dump()
     return AdminOrderDetail(
-        **base, user_name=user.full_name if user else None, items=items
+        **base, user_name=user.full_name if user else None, items=items, history=history
     )
 
 
@@ -96,7 +112,8 @@ def get_order(order_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/{order_id}/status", response_model=AdminOrderDetail)
 def update_order_status(
-    order_id: int, body: OrderStatusUpdate, db: Session = Depends(get_db)
+    order_id: int, body: OrderStatusUpdate, db: Session = Depends(get_db),
+    admin: User = Depends(get_current_user),
 ):
     # Lock the order row so two admins cannot change it at the same time
     order = db.query(Order).filter(Order.id == order_id).with_for_update().first()
@@ -116,6 +133,7 @@ def update_order_status(
             if variant:
                 variant.stock += item.quantity
 
+    record(db, order, body.status, admin.id)
     order.status = body.status
     db.commit()
     db.refresh(order)

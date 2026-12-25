@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -9,7 +9,8 @@ import 'stream_client_stub.dart'
 
 /// Uploads a WAV recording to POST /voice/reply and streams its events:
 /// {transcript}, {text, audio(base64 WAV)}, {escalate, ticket_id}, {done}.
-Stream<Map<String, dynamic>> voiceReply(ApiClient api, List<int> wav) async* {
+Stream<Map<String, dynamic>> voiceReply(ApiClient api, List<int> wav,
+    {bool wake = false}) async* {
   try {
     await api.me(); // refreshes an expired access token
   } catch (_) {}
@@ -18,7 +19,7 @@ Stream<Map<String, dynamic>> voiceReply(ApiClient api, List<int> wav) async* {
   try {
     final token = await api.accessToken;
     final req =
-        http.MultipartRequest('POST', Uri.parse('$apiBaseUrl/voice/reply'))
+        http.MultipartRequest('POST', Uri.parse('$apiBaseUrl/voice/reply${wake ? '?wake=true' : ''}'))
           ..files.add(http.MultipartFile.fromBytes('file', wav,
               filename: 'voice.wav'));
     if (token != null) req.headers['Authorization'] = 'Bearer $token';

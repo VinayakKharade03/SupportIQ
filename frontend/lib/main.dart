@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'api/api_client.dart';
@@ -6,6 +6,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'state/auth_provider.dart';
 import 'state/cart_provider.dart';
+import 'voice/wake_listener.dart';
 
 void main() {
   runApp(const SupportIQApp());
@@ -30,6 +31,7 @@ class SupportIQApp extends StatelessWidget {
       child: MaterialApp(
         title: 'SupportIQ',
         theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+        builder: (context, child) => WakeListener(child: child!),
         home: const AuthGate(),
       ),
     );

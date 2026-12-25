@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:typed_data';
@@ -15,6 +15,7 @@ import '../api/api_client.dart';
 import '../api/chat_stream.dart';
 import '../api/voice_reply.dart';
 import '../state/cart_provider.dart';
+import '../voice/mic_guard.dart';
 
 class _Msg {
   String text;
@@ -55,6 +56,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _input.dispose();
     _scroll.dispose();
     _audioQueue.clear();
+    MicGuard.chatRecording = false;
+    MicGuard.chatSpeaking = false;
     _player.dispose();
     _rec.dispose();
     super.dispose();
@@ -82,6 +85,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _drain() async {
     if (_draining) return;
     _draining = true;
+    MicGuard.chatSpeaking = true;
     while (_audioQueue.isNotEmpty && mounted) {
       final bytes = _audioQueue.removeAt(0);
       try {
@@ -93,6 +97,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
     _draining = false;
+    MicGuard.chatSpeaking = false;
   }
 
   // ---------- text chat ----------
@@ -173,6 +178,7 @@ class _ChatScreenState extends State<ChatScreen> {
         path =
             '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.wav';
       }
+      MicGuard.chatRecording = true;
       await _rec.start(cfg, path: path);
       if (!mounted) return;
       setState(() => _recording = true);
@@ -191,6 +197,7 @@ class _ChatScreenState extends State<ChatScreen> {
     Uint8List wav;
     try {
       final out = await _rec.stop();
+      MicGuard.chatRecording = false;
       if (!mounted) return;
       setState(() => _recording = false);
       if (out == null) throw Exception('No recording returned');

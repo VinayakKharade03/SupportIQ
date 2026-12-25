@@ -61,6 +61,18 @@ ESCALATION_NOTE = "I've flagged this for priority review by our support team."
 _SENTENCE_END = re.compile(r"(?<!\d)[.!?](?=\s|$)")  # list numbers like "1." don't count
 
 
+# "Hey CARE", "Hello CARE", "OK CARE" at the start, with common Whisper spellings
+WAKE_WORD = re.compile(
+    r"^\W*(?:(?:hello|hey|hay|okay|ok|o\.k\.)[\s,.!\-]*(?:care|kare|car|cair|kair|carey)\b[\s,.!?\-]*)+",
+    re.I,
+)
+
+
+def wake_greeting(user) -> str:
+    part = greeting_for(user).split(". I'm CARE")[0]
+    return f"{part}. I'm CARE. It's nice to hear you. What would you like me to do?"
+
+
 def warm_up():
     """Loads models and pre-renders fixed replies. Runs in a background thread at startup."""
     steps = [
@@ -90,7 +102,7 @@ def _transcribe(upload: UploadFile) -> str:
         with open(temp_path, "wb") as f:
             f.write(upload.file.read())
         start = time.time()
-        segments = get_whisper().transcribe(temp_path, language="en")
+        segments = get_whisper().transcribe(temp_path, language="en", initial_prompt="Hey CARE. Hello CARE. OK CARE.")
         text = " ".join(s.text for s in segments).strip()
         print(f"[TIMING] Transcription: {time.time() - start:.3f}s")
         return text
@@ -132,16 +144,29 @@ def _with_note(tokens, note: str):
 @router.post("/reply")
 def voice_reply(
     file: UploadFile = File(...),
+    wake: bool = False,
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    text = fix_transcript(_transcribe(file))
+    raw = _transcribe(file)
+    match = WAKE_WORD.match(raw)
+    if wake and not match:
+        # still asleep: no reply, no ticket, no order, and the words are not logged
+        def ignored():
+            yield _event({"ignored": True})
+            yield _event({"done": True})
+        return StreamingResponse(ignored(), media_type="text/event-stream")
+    command = raw[match.end():].strip() if match else raw
+    just_woke = bool(match) and not re.search(r"\w", command)
+    text = "" if just_woke else fix_transcript(command)
     intent = classify_intent(text) if text else "none"
     print(f"[VOICE] heard '{text}' -> {intent}")
 
     # Anything that needs the database session is computed here, before streaming starts.
     ticket_id = None
-    if not text:
+    if just_woke:
+        tokens = [wake_greeting(user)]
+    elif not text:
         tokens = [NOT_HEARD_REPLY]
     elif is_greeting(text):
         tokens = [greeting_for(user)]
@@ -165,7 +190,7 @@ def voice_reply(
             tokens = [REFUND_REPLY] if category == "refund_request" else _with_note(tokens, ESCALATION_NOTE)
 
     def events():
-        yield _event({"transcript": text})
+        yield _event({"transcript": raw if match else text})
         start = time.time()
         first = True
         for sentence, wav in tts.speak_stream(tokens):

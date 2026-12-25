@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:typed_data';
@@ -14,6 +14,7 @@ import 'package:record/record.dart';
 import '../api/api_client.dart';
 import '../api/voice_reply.dart';
 import '../state/cart_provider.dart';
+import '../voice/mic_guard.dart';
 
 enum _Phase { starting, listening, thinking, speaking, error }
 
@@ -32,16 +33,21 @@ class _CallScreenState extends State<CallScreen> {
   String _error = '';
   final List<String> _lines = [];
   final _scroll = ScrollController();
+  static const _awakeWindow = Duration(seconds: 20);
+  DateTime _awakeUntil = DateTime(0);
+  DateTime _spokeAt = DateTime(0);
 
   @override
   void initState() {
     super.initState();
+    MicGuard.calls++;
     WidgetsBinding.instance.addPostFrameCallback((_) => _run());
   }
 
   @override
   void dispose() {
     _active = false;
+    MicGuard.calls--;
     _scroll.dispose();
     _player.dispose();
     _rec.dispose();
@@ -138,6 +144,7 @@ class _CallScreenState extends State<CallScreen> {
         if (!heard) {
           heard = true;
           speechStart = now;
+          _spokeAt = now;
         }
         lastLoud = now;
       }
@@ -149,6 +156,7 @@ class _CallScreenState extends State<CallScreen> {
       if (since > const Duration(seconds: 30)) break;
     }
 
+    debugPrint('[CALL] threshold=${threshold.toStringAsFixed(1)} heard=$heard');
     final out = await _rec.stop();
     if (!_active || !mounted) return null;
     if (!heard || out == null) return null;
@@ -172,13 +180,15 @@ class _CallScreenState extends State<CallScreen> {
   Future<void> _respond(Uint8List wav) async {
     final api = context.read<ApiClient>();
     final cart = context.read<CartProvider>();
-    setState(() => _phase = _Phase.thinking);
+    final awake = _spokeAt.isBefore(_awakeUntil);
+    if (awake) setState(() => _phase = _Phase.thinking);
 
     Future<void> chain = Future.value();
     int? agentIdx;
     try {
-      await for (final ev in voiceReply(api, wav)) {
+      await for (final ev in voiceReply(api, wav, wake: !awake)) {
         if (!_active || !mounted) return;
+        if (ev['ignored'] == true) return;
         if (ev['transcript'] is String) {
           final t = (ev['transcript'] as String).trim();
           if (t.isNotEmpty) setState(() => _lines.add('You: $t'));
@@ -204,6 +214,7 @@ class _CallScreenState extends State<CallScreen> {
       }
       setState(() => _phase = _Phase.speaking);
       await chain;
+      _awakeUntil = DateTime.now().add(_awakeWindow);
       cart.load(); // voice orders can change the cart
     } catch (e) {
       if (!mounted || !_active) return;
@@ -227,7 +238,9 @@ class _CallScreenState extends State<CallScreen> {
       case _Phase.listening:
         icon = Icons.mic;
         color = Colors.green;
-        label = 'Listening...';
+        label = DateTime.now().isBefore(_awakeUntil)
+            ? 'Listening...'
+            : 'Say "Hey CARE"';
       case _Phase.thinking:
         icon = Icons.hourglass_top;
         color = Colors.orange;
@@ -278,6 +291,12 @@ class _CallScreenState extends State<CallScreen> {
                 ),
               ),
             ),
+          ),
+          TextButton.icon(
+            onPressed: () => setState(
+                () => _awakeUntil = DateTime.now().add(_awakeWindow)),
+            icon: const Icon(Icons.touch_app),
+            label: const Text('Wake CARE'),
           ),
           SafeArea(
             child: Padding(

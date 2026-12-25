@@ -1,4 +1,4 @@
-﻿import re
+import re
 
 ORDER_KEYWORDS = [
     "order", "buy", "purchase", "add to cart", "checkout",
@@ -28,6 +28,8 @@ def classify_intent(text: str) -> str:
     """Returns 'order' or 'support'. Simple keyword-based for now;
     can be upgraded to an LLM-based classifier later."""
     lowered = text.lower()
+    if lowered.startswith("add "):
+        return "order"
     for keyword in ORDER_KEYWORDS:
         if keyword in lowered:
             return "order"

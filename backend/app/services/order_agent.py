@@ -1,12 +1,15 @@
-﻿import re
+import re
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
+from app.models.product import Product
+from app.models.catalog import ProductVariant
 from app.ml.product_search import search_products
 from app.routers.orders import CartAdd, add_to_cart, confirm_order, view_cart
 from app.services import order_chat
@@ -47,6 +50,30 @@ def _format_cart(cart: dict) -> str:
         return "Your cart is empty."
     lines = [f"- {i['quantity']} x {i['name']} (Rs {i['line_total']:.0f})" for i in cart["items"]]
     return "Your cart:\n" + "\n".join(lines) + f"\nTotal: Rs {cart['total']:.0f}"
+
+
+SIZE_PATTERN = re.compile(r"\bsize\s+([a-z0-9]+)\b")
+
+
+def _named_product(text: str, db: Session):
+    """The active product whose full name is in the message (longest name wins), or None."""
+    return (
+        db.query(Product)
+        .filter(Product.is_active.is_(True), func.strpos(text, func.lower(Product.name)) > 0)
+        .order_by(func.length(Product.name).desc())
+        .first()
+    )
+
+
+def _ask_option(name: str, variants) -> str:
+    in_stock = [v for v in variants if v.stock > 0]
+    if not in_stock:
+        return f"Sorry, {name} is out of stock."
+    if in_stock[0].size:
+        sizes = ", ".join(v.size for v in in_stock)
+        return f"{name} is available in sizes {sizes}. Say 'add {name} size {in_stock[0].size}'."
+    colours = ", ".join(v.colour for v in in_stock)
+    return f"{name} comes in {colours}. Say 'add {name} {in_stock[0].colour.lower()}'."
 
 
 def _find_products(text: str):
@@ -106,7 +133,17 @@ def handle_order(message: str, user: User | None = None, db: Session | None = No
         return reply
 
     # 3. Product search: browse or add
-    products, quantity, _ = _find_products(text)
+    size_match = SIZE_PATTERN.search(text)
+    size = size_match.group(1) if size_match else None
+    rest = SIZE_PATTERN.sub(" ", text)
+    named = _named_product(rest, db) if db is not None else None
+    if named:
+        rest = rest.replace(named.name.lower(), " ")
+        qty = QUANTITY.search(rest)
+        quantity = max(1, int(qty.group(1))) if qty else 1
+        products = [{"id": named.id, "name": named.name, "price": float(named.price)}]
+    else:
+        products, quantity, _ = _find_products(rest)
     wants_to_add = bool(ADD_PATTERN.search(text)) and not BROWSE_ONLY.search(text)
     print(f"[ORDER] action={'add' if wants_to_add else 'browse'} matches={[p['name'] for p in products]}")
 
@@ -120,12 +157,30 @@ def handle_order(message: str, user: User | None = None, db: Session | None = No
     if needs_login:
         return LOGIN_REPLY
     product = products[0]
+    name = product["name"]
+    variant_id = None
+    variants = (
+        db.query(ProductVariant)
+        .filter(ProductVariant.product_id == product["id"])
+        .order_by(ProductVariant.id)
+        .all()
+    )
+    if variants:
+        matches = [
+            v for v in variants
+            if (not v.size or v.size.lower() == size)
+            and (not v.colour or re.search(rf"\b{v.colour.lower()}\b", rest))
+        ]
+        if len(matches) != 1 or matches[0].stock <= 0:
+            return _ask_option(name, variants)
+        variant_id = matches[0].id
+        name = f"{name} ({matches[0].size or matches[0].colour})"
     try:
-        cart = add_to_cart(CartAdd(product_id=product["id"], quantity=quantity), user=user, db=db)
+        cart = add_to_cart(CartAdd(product_id=product["id"], quantity=quantity, variant_id=variant_id), user=user, db=db)
     except HTTPException as e:
         return str(e.detail)
     return (
-        f"Added {quantity} x {product['name']} to your cart. Cart total: Rs {cart['total']:.0f}.\n"
+        f"Added {quantity} x {name} to your cart. Cart total: Rs {cart['total']:.0f}.\n"
         "Say 'confirm order' to place it, or keep shopping."
     )
 

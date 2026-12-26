@@ -25,8 +25,11 @@ from app.routers.support import (
     REFUND_REPLY,
     build_prompt_with_context,
     is_greeting,
+    is_thanks,
+    THANKS_REPLY,
 )
 from app.services import tts
+from app.services.navigation import REPLIES, navigation_target
 from app.services.name_fix import fix as fix_transcript
 from app.services.order_agent import LOGIN_REPLY, get_optional_user, handle_order
 from app.services.tickets import create_ticket, should_escalate
@@ -70,7 +73,7 @@ WAKE_WORD = re.compile(
 
 def wake_greeting(user) -> str:
     part = greeting_for(user).split(". I'm CARE")[0]
-    return f"{part}. I'm CARE. It's nice to hear you. What would you like me to do?"
+    return f"{part}, I'm CARE, what would you like me to do?"
 
 
 def warm_up():
@@ -159,8 +162,11 @@ def voice_reply(
     command = raw[match.end():].strip() if match else raw
     just_woke = bool(match) and not re.search(r"\w", command)
     text = "" if just_woke else fix_transcript(command)
+    text = re.sub(r"\bmy (?:care|car)\b", "my cart", text, flags=re.I)
+    text = re.sub(r"\bwe move\b", "remove", text, flags=re.I)
     intent = classify_intent(text) if text else "none"
     print(f"[VOICE] heard '{text}' -> {intent}")
+    target = navigation_target(text) if text else None
 
     # Anything that needs the database session is computed here, before streaming starts.
     ticket_id = None
@@ -168,6 +174,10 @@ def voice_reply(
         tokens = [wake_greeting(user)]
     elif not text:
         tokens = [NOT_HEARD_REPLY]
+    elif target:
+        tokens = [REPLIES[target]]
+    elif is_thanks(text):
+        tokens = [THANKS_REPLY]
     elif is_greeting(text):
         tokens = [greeting_for(user)]
     elif intent == "order":
@@ -191,6 +201,8 @@ def voice_reply(
 
     def events():
         yield _event({"transcript": raw if match else text})
+        if target:
+            yield _event({"navigate": target})
         start = time.time()
         first = True
         for sentence, wav in tts.speak_stream(tokens):

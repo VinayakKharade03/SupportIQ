@@ -15,6 +15,7 @@ import '../api/voice_reply.dart';
 import '../state/auth_provider.dart';
 import '../state/cart_provider.dart';
 import 'mic_guard.dart';
+import 'nav.dart';
 
 class WakeListener extends StatefulWidget {
   final Widget child;
@@ -142,6 +143,8 @@ class _WakeListenerState extends State<WakeListener> {
         final t = heard.trim();
         if (t.startsWith('[') || t.startsWith('(')) return; // noise
         _show('Thinking', 'You: $t');
+      } else if (ev['navigate'] is String) {
+        openScreen(ev['navigate'] as String);
       } else if (ev['text'] is String) {
         reply = '$reply ${ev['text']}'.trim();
         _show('Speaking', reply);
@@ -150,7 +153,9 @@ class _WakeListenerState extends State<WakeListener> {
           await _player.play(BytesSource(
               base64Decode(ev['audio'] as String),
               mimeType: 'audio/wav'));
-          await done.timeout(const Duration(seconds: 30), onTimeout: () {});
+          try {
+            await done.timeout(const Duration(seconds: 30));
+          } catch (_) {}
         }
       }
     }

@@ -6,6 +6,7 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'state/auth_provider.dart';
 import 'state/cart_provider.dart';
+import 'voice/nav.dart';
 import 'voice/wake_listener.dart';
 
 void main() {
@@ -32,6 +33,7 @@ class SupportIQApp extends StatelessWidget {
         title: 'SupportIQ',
         theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
         builder: (context, child) => WakeListener(child: child!),
+        navigatorKey: appNavigator,
         home: const AuthGate(),
       ),
     );

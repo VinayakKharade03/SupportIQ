@@ -8,7 +8,6 @@ _ITEM = re.compile(
     r"|(?:number|item)\s+(\d{1,2}))\b"
 )
 _CHAT = re.compile(r"\b(?:open|start|show|go to)\b.*\bchat\b")
-_CALL = re.compile(r"\bcall support\b|\b(?:start|open)\b.*\bcall\b")
 
 
 def screen_command(text: str):
@@ -20,6 +19,4 @@ def screen_command(text: str):
         return {"reply": "Okay.", "navigate": {"do": do, "index": index}}
     if _CHAT.search(t):
         return {"reply": "Opening support chat.", "navigate": "chat"}
-    if _CALL.search(t):
-        return {"reply": "Starting the call.", "navigate": "call"}
     return None

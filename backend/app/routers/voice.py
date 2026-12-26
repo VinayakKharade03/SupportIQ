@@ -29,6 +29,7 @@ from app.routers.support import (
     THANKS_REPLY,
 )
 from app.services import tts
+from app.services.screen_commands import screen_command
 from app.services.commands import find_category, run_command
 from app.services.navigation import REPLIES, navigation_target
 from app.services.name_fix import fix as fix_transcript
@@ -170,8 +171,10 @@ def voice_reply(
     target = navigation_target(text) if text else None
     if target == "products" and find_category(text):
         target = None
-    action = None
-    if text and not target and not is_thanks(text) and not is_greeting(text):
+    action = screen_command(text) if text else None
+    if action:
+        target = action["navigate"]
+    if text and not action and not target and not is_thanks(text) and not is_greeting(text):
         action = run_command(text, user, db)
         target = action.get("navigate")
     is_support = bool(action) and action.get("reply") is None

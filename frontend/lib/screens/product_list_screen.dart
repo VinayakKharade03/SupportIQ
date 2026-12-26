@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/api_client.dart';
+import '../voice/nav.dart';
 import 'product_detail_screen.dart';
 
 class ProductListScreen extends StatefulWidget {
@@ -56,6 +57,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   @override
   void dispose() {
+    if (identical(visibleProducts, _products)) visibleProducts = const [];
     _scroll.dispose();
     super.dispose();
   }
@@ -158,6 +160,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
         if (g['slug'] == _group)
           ...(g['children'] as List<dynamic>).cast<Map<String, dynamic>>(),
     ];
+
+    visibleProducts = _products;
 
     return PopScope(
       canPop: _group == null,

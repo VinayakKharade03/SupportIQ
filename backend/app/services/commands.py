@@ -78,11 +78,17 @@ def run_command(text, user, db):
     r = understand(text)
     print(f"[UNDERSTAND] {r}")
     action, query = r["action"], r["query"].strip()
+    REMOVE_SAID = r"\b(?:remove|delete|take out|take off|drop|get rid|clear|empty|don'?t want)\b"
+    if action == "remove_from_cart" and not re.search(REMOVE_SAID, lowered):
+        return {"reply": "Sorry, did you want to add something or remove it?"}
     number = re.search(r"\border\D{0,10}(\d+)", lowered)
 
     if action == "open_screen" and r["screen"]:
         return {"reply": REPLIES[r["screen"]], "navigate": r["screen"]}
     if action == "show_products":
+        query = re.sub(r"\b(?:good|best|nice|great|some)\b", "", query).strip()
+        if _words(query) in ("shoe", "footwear"):
+            query = "footwear"
         nav = {"q": query, "sort": r["sort"], "max_price": r["max_price"]}
         found = find_category(query) or find_category(text)
         if found and (not query or find_category(query)):

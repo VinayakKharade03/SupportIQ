@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../state/auth_provider.dart';
 import '../state/cart_provider.dart';
 import 'cart_screen.dart';
-import 'admin/admin_home_screen.dart';
 import 'chat_screen.dart';
 import 'connection_check_screen.dart';
 import 'orders_screen.dart';
@@ -42,10 +41,6 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text('${user['email']}'),
-            if (auth.isAdmin) ...[
-              const SizedBox(height: 8),
-              const Chip(label: Text('Admin')),
-            ],
             const SizedBox(height: 24),
             FilledButton(
               onPressed: () => Navigator.of(context).push(
@@ -82,15 +77,6 @@ class HomeScreen extends StatelessWidget {
               ),
               child: const Text('Connection check'),
             ),
-            if (auth.isAdmin) ...[
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
-                ),
-                child: const Text('Admin dashboard'),
-              ),
-            ],
           ],
         ),
       ),

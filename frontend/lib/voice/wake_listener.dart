@@ -172,8 +172,8 @@ class _WakeListenerState extends State<WakeListener> {
         widget.child,
         if (loggedIn)
           Positioned(
-            left: 12,
-            bottom: 80,
+            right: 56,
+            top: 8,
             child: Material(
               elevation: 4,
               borderRadius: BorderRadius.circular(20),

@@ -20,6 +20,7 @@ from app.ml.intent_router import classify_intent
 from app.ml.classifiers import classify
 from app.services.order_agent import handle_order, get_optional_user
 from app.services.tickets import create_ticket, should_escalate
+from app.services.chat_info import general_answer, info_reply
 
 router = APIRouter()
 
@@ -250,8 +251,18 @@ def chat_stream(
     request: ChatRequest,
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
+    assist: bool = False,
 ):
-    intent = classify_intent(request.message)
+    if assist and not is_greeting(request.message) and not is_thanks(request.message):
+        info = info_reply(request.message, user, db)
+        if info:
+            def info_generator():
+                yield f"data: {json.dumps({'token': info})}\n\n"
+                yield f"data: {json.dumps({'done': True})}\n\n"
+            return StreamingResponse(info_generator(), media_type="text/event-stream")
+
+    # assist chat is read-only, so it never takes the order path
+    intent = "support" if assist else classify_intent(request.message)
     print(f"[INTENT] '{request.message}' -> {intent}")
 
     if intent == "order":
@@ -299,7 +310,8 @@ def chat_stream(
         print(f"[RAG] best distance {best_distance:.3f} > {MAX_DISTANCE}, skipping LLM")
 
         def no_answer_generator():
-            yield f"data: {json.dumps({'token': NO_ANSWER_REPLY})}\n\n"
+            answer = general_answer(request.message) if assist else NO_ANSWER_REPLY
+            yield f"data: {json.dumps({'token': answer})}\n\n"
             if escalate_event:
                 yield escalate_event
             yield f"data: {json.dumps({'done': True})}\n\n"

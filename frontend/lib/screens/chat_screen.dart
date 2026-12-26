@@ -44,7 +44,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<_Msg> _messages = [
     _Msg(
         'Hi! Ask me about your products, Bluetooth or charging issues, '
-        'warranty, or tell me what you would like to order. '
+        'warranty, prices or your order status. '
         'You can also tap the mic and speak.',
         fromUser: false),
   ];

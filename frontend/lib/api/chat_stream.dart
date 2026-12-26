@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -20,7 +20,7 @@ Stream<Map<String, dynamic>> chatStream(ApiClient api, String message) async* {
   try {
     final token = await api.accessToken;
     final req =
-        http.Request('POST', Uri.parse('$apiBaseUrl/support/chat/stream'))
+        http.Request('POST', Uri.parse('$apiBaseUrl/support/chat/stream?assist=true'))
           ..headers['Content-Type'] = 'application/json'
           ..body = jsonEncode({'message': message});
     if (token != null) req.headers['Authorization'] = 'Bearer $token';

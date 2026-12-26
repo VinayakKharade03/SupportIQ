@@ -22,6 +22,9 @@ def _image_url(image_id: int) -> str:
 def list_products(
     category: Optional[str] = None,
     group: Optional[str] = None,
+    q: Optional[str] = None,
+    sort: Optional[str] = None,
+    max_price: Optional[int] = None,
     brand: Optional[str] = None,
     subcategory: Optional[str] = None,
     limit: int = Query(50, ge=1, le=100),
@@ -35,11 +38,16 @@ def list_products(
         parent = db.query(Category.id).filter(Category.slug == group, Category.parent_id.is_(None))
         children = db.query(Category.id).filter(Category.parent_id.in_(parent))
         query = query.filter(Product.category_id.in_(children))
+    for word in (q or "").lower().split()[:5]:
+        stem = word[:-1] if len(word) > 3 and word.endswith("s") else word
+        query = query.filter(Product.name.ilike(f"%{stem}%") | Product.category.ilike(f"%{stem}%"))
+    if max_price:
+        query = query.filter(Product.price <= max_price)
     if brand:
         query = query.filter(func.lower(Product.brand) == brand.lower())
     if subcategory:
         query = query.filter(func.lower(Product.subcategory) == subcategory.lower())
-    products = query.order_by(Product.id).offset(offset).limit(limit).all()
+    products = query.order_by(*{"price_low": [Product.price, Product.id], "price_high": [Product.price.desc(), Product.id]}.get(sort, [Product.id])).offset(offset).limit(limit).all()
 
     primary = {}
     ids = [p.id for p in products]

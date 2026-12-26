@@ -143,8 +143,8 @@ class _WakeListenerState extends State<WakeListener> {
         final t = heard.trim();
         if (t.startsWith('[') || t.startsWith('(')) return; // noise
         _show('Thinking', 'You: $t');
-      } else if (ev['navigate'] is String) {
-        openScreen(ev['navigate'] as String);
+      } else if (ev['navigate'] != null) {
+        openScreen(ev['navigate'] as Object);
       } else if (ev['text'] is String) {
         reply = '$reply ${ev['text']}'.trim();
         _show('Speaking', reply);

@@ -6,7 +6,7 @@ import '../screens/product_list_screen.dart';
 
 final appNavigator = GlobalKey<NavigatorState>();
 
-void openScreen(String target) {
+void openScreen(Object target) {
   final nav = appNavigator.currentState;
   if (nav == null) return;
   if (target == 'back') {
@@ -17,7 +17,9 @@ void openScreen(String target) {
     nav.popUntil((r) => r.isFirst);
     return;
   }
-  final Widget? screen = switch (target) {
+  final Widget? screen = target is Map<String, dynamic>
+      ? ProductListScreen(filter: target)
+      : switch (target) {
     'cart' => const CartScreen(),
     'orders' => const OrdersScreen(),
     'products' => const ProductListScreen(),

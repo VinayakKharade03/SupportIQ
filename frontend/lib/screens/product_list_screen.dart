@@ -7,7 +7,8 @@ import '../api/api_client.dart';
 import 'product_detail_screen.dart';
 
 class ProductListScreen extends StatefulWidget {
-  const ProductListScreen({super.key});
+  final Map<String, dynamic>? filter;
+  const ProductListScreen({super.key, this.filter});
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
@@ -24,11 +25,29 @@ class _ProductListScreenState extends State<ProductListScreen> {
   bool _loading = false;
   bool _hasMore = true;
   String? _error;
+  String? _query;
+  String? _sort;
+  int _maxPrice = 0;
+
+  String get _extra {
+    final q = _query == null ? '' : '&q=${Uri.encodeQueryComponent(_query!)}';
+    final s = _sort == null ? '' : '&sort=$_sort';
+    final m = _maxPrice > 0 ? '&max_price=$_maxPrice' : '';
+    return '$q$s$m';
+  }
+
   int _request = 0; // ignores replies for an old filter
 
   @override
   void initState() {
     super.initState();
+    final f = widget.filter ?? const {};
+    String? text(String key) => (f[key] as String?)?.isEmpty ?? true ? null : f[key] as String;
+    _group = text('group');
+    _category = text('category');
+    _query = text('q');
+    _sort = text('sort');
+    _maxPrice = (f['max_price'] as num?)?.toInt() ?? 0;
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 400 && _error == null) _loadMore();
     });
@@ -77,7 +96,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
               ? '&group=$_group'
               : '';
       final page = await _getList(
-          '/products?limit=$_pageSize&offset=${_products.length}$filter');
+          '/products?limit=$_pageSize&offset=${_products.length}$filter$_extra');
       if (!mounted || request != _request) return;
       setState(() {
         _products = [..._products, ...page];
@@ -94,6 +113,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   }
 
   void _select(String? group, String? category) {
+    _query = null;
+    _maxPrice = 0;
     _group = group;
     _category = category;
     if (_scroll.hasClients) _scroll.jumpTo(0);

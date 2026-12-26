@@ -29,6 +29,7 @@ from app.routers.support import (
     THANKS_REPLY,
 )
 from app.services import tts
+from app.services.commands import find_category, run_command
 from app.services.navigation import REPLIES, navigation_target
 from app.services.name_fix import fix as fix_transcript
 from app.services.order_agent import LOGIN_REPLY, get_optional_user, handle_order
@@ -167,6 +168,13 @@ def voice_reply(
     intent = classify_intent(text) if text else "none"
     print(f"[VOICE] heard '{text}' -> {intent}")
     target = navigation_target(text) if text else None
+    if target == "products" and find_category(text):
+        target = None
+    action = None
+    if text and not target and not is_thanks(text) and not is_greeting(text):
+        action = run_command(text, user, db)
+        target = action.get("navigate")
+    is_support = bool(action) and action.get("reply") is None
 
     # Anything that needs the database session is computed here, before streaming starts.
     ticket_id = None
@@ -174,13 +182,15 @@ def voice_reply(
         tokens = [wake_greeting(user)]
     elif not text:
         tokens = [NOT_HEARD_REPLY]
+    elif action and not is_support:
+        tokens = [action["reply"]]
     elif target:
         tokens = [REPLIES[target]]
     elif is_thanks(text):
         tokens = [THANKS_REPLY]
     elif is_greeting(text):
         tokens = [greeting_for(user)]
-    elif intent == "order":
+    elif intent == "order" and not is_support:
         tokens = [handle_order(text, user, db)]
     else:
         sentiment, category = classify(text)

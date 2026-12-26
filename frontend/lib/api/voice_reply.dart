@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../voice/nav.dart';
 import 'api_client.dart';
 import 'stream_client_stub.dart'
     if (dart.library.js_interop) 'stream_client_web.dart';
@@ -19,7 +20,10 @@ Stream<Map<String, dynamic>> voiceReply(ApiClient api, List<int> wav,
   try {
     final token = await api.accessToken;
     final req =
-        http.MultipartRequest('POST', Uri.parse('$apiBaseUrl/voice/reply${wake ? '?wake=true' : ''}'))
+        http.MultipartRequest('POST', Uri.parse('$apiBaseUrl/voice/reply').replace(queryParameters: {
+          'wake': '$wake',
+          'shown': visibleProducts.map((p) => p['id']).join(','),
+        }))
           ..files.add(http.MultipartFile.fromBytes('file', wav,
               filename: 'voice.wav'));
     if (token != null) req.headers['Authorization'] = 'Bearer $token';

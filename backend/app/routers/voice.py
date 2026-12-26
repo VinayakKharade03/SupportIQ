@@ -151,6 +151,7 @@ def _with_note(tokens, note: str):
 def voice_reply(
     file: UploadFile = File(...),
     wake: bool = False,
+    shown: str = "",
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
@@ -173,6 +174,14 @@ def voice_reply(
     if target == "products" and find_category(text):
         target = None
     action = (dialog(text, user, db) or screen_command(text)) if text else None
+    item = action.get("navigate") if action else None
+    if user and isinstance(item, dict) and item.get("do") == "add":
+        ids = [int(x) for x in shown.split(",") if x.isdigit()]
+        i = item["index"] - 1 if item["index"] > 0 else len(ids) - 1
+        if 0 <= i < len(ids):
+            from app.models.product import Product
+            reply = handle_order(f"add {db.get(Product, ids[i]).name} to my cart", user, db)
+            action = {"reply": reply, "navigate": "cart" if reply.startswith("Added") else None}
     if action:
         target = action["navigate"]
     if text and not action and not target and not is_thanks(text) and not is_greeting(text):

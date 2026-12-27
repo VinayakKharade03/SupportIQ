@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
 import '../state/cart_provider.dart';
+import '../voice/nav.dart';
 import 'cart_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
@@ -38,10 +39,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   @override
   void initState() {
     super.initState();
+    visibleProductId = widget.productId;
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<CartProvider>().load();
     });
+  }
+
+  @override
+  void dispose() {
+    if (visibleProductId == widget.productId) visibleProductId = null;
+    super.dispose();
   }
 
   Future<void> _load() async {

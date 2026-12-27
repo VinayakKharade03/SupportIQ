@@ -7,6 +7,7 @@ from app.database import SessionLocal
 from app.models.catalog import Category
 from app.routers.orders import CartAdd, CartRemove, add_to_cart, remove_from_cart, view_cart
 from app.services.navigation import REPLIES
+from app.services.dialog import propose_named
 from app.services.order_chat import STOP, _tokens
 from app.services.order_agent import handle_order
 from app.services.understand import understand
@@ -78,6 +79,12 @@ def run_command(text, user, db):
     r = understand(text)
     print(f"[UNDERSTAND] {r}")
     action, query = r["action"], r["query"].strip()
+    if action == "add_to_cart" and not re.search(r"\b(?:add|buy|purchase|order|put|take|want|get|need)\b", lowered):
+        action = "show_products"
+    if action in ("add_to_cart", "remove_from_cart") and query:
+        said = set(_words(lowered).split())
+        if not set(_words(query).split()) <= said:
+            return {"reply": "Sorry, which product? You can say: buy the first one."}
     REMOVE_SAID = r"\b(?:remove|delete|take out|take off|drop|get rid|clear|empty|don'?t want)\b"
     if action == "remove_from_cart" and not re.search(REMOVE_SAID, lowered):
         return {"reply": "Sorry, did you want to add something or remove it?"}
@@ -99,10 +106,7 @@ def run_command(text, user, db):
             return {"reply": "What are you looking for?"}
         return {"reply": "Here's what I found.", "navigate": nav}
     if action == "add_to_cart" and query:
-        amount = f"{r['quantity']} " if r["quantity"] > 1 else ""
-        size = f" size {r['size']}" if r["size"] else ""
-        reply = handle_order(f"add {amount}{query}{size} to my cart", user, db)
-        return {"reply": reply, "navigate": "cart" if reply.startswith("Added") else None}
+        return propose_named(query, r["quantity"], r["size"], lowered, user, db)
     if action == "remove_from_cart":
         found = AMOUNT.search(lowered)
         if found and user is not None:

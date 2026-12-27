@@ -152,10 +152,14 @@ def voice_reply(
     file: UploadFile = File(...),
     wake: bool = False,
     shown: str = "",
+    current: str = "",
     user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
     raw = _transcribe(file)
+    if raw and not re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*", "", raw).strip(" .,!?"):
+        return StreamingResponse(iter([_event({"ignored": True}), _event({"done": True})]), media_type="text/event-stream")
+    raw = re.sub(r"^\W*bye(?= (?:the )?(?:first|second|third|fourth|fifth|last)\b)", "buy", raw, flags=re.I)
     match = WAKE_WORD.match(raw)
     if wake and not match:
         # still asleep: no reply, no ticket, no order, and the words are not logged
@@ -173,15 +177,7 @@ def voice_reply(
     target = navigation_target(text) if text else None
     if target == "products" and find_category(text):
         target = None
-    action = (dialog(text, user, db) or screen_command(text)) if text else None
-    item = action.get("navigate") if action else None
-    if user and isinstance(item, dict) and item.get("do") == "add":
-        ids = [int(x) for x in shown.split(",") if x.isdigit()]
-        i = item["index"] - 1 if item["index"] > 0 else len(ids) - 1
-        if 0 <= i < len(ids):
-            from app.models.product import Product
-            reply = handle_order(f"add {db.get(Product, ids[i]).name} to my cart", user, db)
-            action = {"reply": reply, "navigate": "cart" if reply.startswith("Added") else None}
+    action = (dialog(text, user, db, shown, current) or screen_command(text)) if text else None
     if action:
         target = action["navigate"]
     if text and not action and not target and not is_thanks(text) and not is_greeting(text):

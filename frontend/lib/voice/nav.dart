@@ -14,6 +14,9 @@ final appNavigator = GlobalKey<NavigatorState>();
 /// Products currently listed, so "the second one" has a meaning.
 List<Map<String, dynamic>> visibleProducts = const [];
 
+/// The product page that is open, so "this" has a meaning.
+int? visibleProductId;
+
 Future<void> _onItem(String what, int number) async {
   final nav = appNavigator.currentState!;
   final context = appNavigator.currentContext!;

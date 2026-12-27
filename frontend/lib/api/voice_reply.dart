@@ -22,6 +22,7 @@ Stream<Map<String, dynamic>> voiceReply(ApiClient api, List<int> wav,
     final req =
         http.MultipartRequest('POST', Uri.parse('$apiBaseUrl/voice/reply').replace(queryParameters: {
           'wake': '$wake',
+          'current': '${visibleProductId ?? ''}',
           'shown': visibleProducts.map((p) => p['id']).join(','),
         }))
           ..files.add(http.MultipartFile.fromBytes('file', wav,

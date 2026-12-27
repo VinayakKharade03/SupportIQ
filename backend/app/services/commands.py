@@ -123,7 +123,10 @@ def run_command(text, user, db):
     if action == "confirm_order":
         return {"reply": "To place the order, please say confirm order.", "navigate": "cart"}
     if action == "chat":
-        return {"reply": "Okay. Just say Hey CARE when you need me."}
+        found = find_category(text)
+        if found:
+            return {"reply": "Here's what I found.", "navigate": dict(found, q="", sort="", max_price=0)}
+        return {"reply": "Sorry, what would you like me to do?"}
     if action in ("support", "chat"):
         return {"reply": None}
     return {"reply": "Sorry, what would you like me to do?"}

@@ -80,6 +80,10 @@ def wake_greeting(user) -> str:
     return f"{part}, I'm CARE, what would you like me to do?"
 
 
+NTH = dict(enumerate(("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth "
+                      "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth").split(), 1))
+
+
 def warm_up():
     """Loads models and pre-renders fixed replies. Runs in a background thread at startup."""
     steps = [
@@ -175,6 +179,7 @@ def voice_reply(
     command = raw[match.end():].strip() if match else raw
     just_woke = bool(match) and not re.search(r"\w", command)
     text = "" if just_woke else fix_transcript(command)
+    text = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", lambda m: NTH.get(int(m.group(1)), m.group(0)), text)
     again = just_woke and not wake and user is not None
     if again:
         just_woke, text = False, "hey care"
@@ -199,8 +204,6 @@ def voice_reply(
         action, target, is_support = {"reply": "Going to sleep. Say Hey CARE to wake me.", "navigate": None}, None, False
     elif not match and action and action.get("reply") == "Sorry, what would you like me to do?":
         return StreamingResponse(iter([_event({"ignored": True}), _event({"done": True})]), media_type="text/event-stream")
-    elif action and action.get("reply") == "Okay. Just say Hey CARE when you need me.":
-        sleep = True
     if action and action.get("reply") and user:
         action = follow_up(text, action, user)
         target = action.get("navigate")

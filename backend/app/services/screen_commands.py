@@ -3,6 +3,8 @@ import re
 
 ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
             "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "last": -1}
+ORDINALS.update({w: n for n, w in enumerate(("seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
+                 "fifteenth sixteenth seventeenth eighteenth nineteenth twentieth").split(), 7)})
 _ITEM = re.compile(
     r"\b(open|show|view|select|see|add|buy)\b.*?\b(?:(" + "|".join(ORDINALS) + r")\s+(?:one|item|product)"
     r"|(?:number|item)\s+(\d{1,2}))\b"

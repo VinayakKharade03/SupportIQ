@@ -18,6 +18,8 @@ NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5}
 SIZES = {"four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
          "small": "s", "medium": "m", "large": "l"}
 ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "last": -1}
+ORDINALS.update({w: n for n, w in enumerate(("seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
+                 "fifteenth sixteenth seventeenth eighteenth nineteenth twentieth").split(), 7)})
 ADD = re.compile(r"\b(?:add|buy|purchase|order|take|want|get|put)\b")
 NOT_ADD = re.compile(r"\b(?:remove|delete|cancel|where|status|track|dont|do not)\b")
 POSITION = re.compile(r"\b(" + "|".join(ORDINALS) + r")\b(?! order)|\b(?:number|item) (\d{1,2})\b")

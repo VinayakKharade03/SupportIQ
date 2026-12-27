@@ -29,6 +29,7 @@ from app.routers.support import (
     THANKS_REPLY,
 )
 from app.services import tts
+from app.services.session import converse
 from app.services.dialog import dialog, follow_up
 from app.services.screen_commands import screen_command
 from app.services.commands import find_category, run_command
@@ -161,6 +162,10 @@ def voice_reply(
         return StreamingResponse(iter([_event({"ignored": True}), _event({"done": True})]), media_type="text/event-stream")
     raw = re.sub(r"^\W*bye(?= (?:the )?(?:first|second|third|fourth|fifth|last)\b)", "buy", raw, flags=re.I)
     match = WAKE_WORD.match(raw)
+    if match:
+        openers = {w.lower().replace("okay", "ok") for w in re.findall(r"\b(hello|hey|okay|ok)\b", match.group(0), re.I)}
+        if len(openers) > 1:
+            match = None  # noise can make Whisper repeat its hint phrases
     if wake and not match:
         # still asleep: no reply, no ticket, no order, and the words are not logged
         def ignored():
@@ -170,6 +175,9 @@ def voice_reply(
     command = raw[match.end():].strip() if match else raw
     just_woke = bool(match) and not re.search(r"\w", command)
     text = "" if just_woke else fix_transcript(command)
+    again = just_woke and not wake and user is not None
+    if again:
+        just_woke, text = False, "hey care"
     text = re.sub(r"\bmy (?:care|car)\b", "my cart", text, flags=re.I)
     text = re.sub(r"\bwe move\b", "remove", text, flags=re.I)
     intent = classify_intent(text) if text else "none"
@@ -177,13 +185,22 @@ def voice_reply(
     target = navigation_target(text) if text else None
     if target == "products" and find_category(text):
         target = None
-    action = (dialog(text, user, db, shown, current) or screen_command(text)) if text else None
+    action = converse(text, user, again) if text else None
+    if action is None and text:
+        action = dialog(text, user, db, shown, current) or screen_command(text)
     if action:
         target = action["navigate"]
     if text and not action and not target and not is_thanks(text) and not is_greeting(text):
         action = run_command(text, user, db)
         target = action.get("navigate")
     is_support = bool(action) and action.get("reply") is None
+    sleep = bool(re.search(r"\b(?:go to sleep|go back to sleep|sleep now|stop listening|bye care|goodbye|that's all|that is all)\b", text or "", re.I))
+    if sleep:
+        action, target, is_support = {"reply": "Going to sleep. Say Hey CARE to wake me.", "navigate": None}, None, False
+    elif not match and action and action.get("reply") == "Sorry, what would you like me to do?":
+        return StreamingResponse(iter([_event({"ignored": True}), _event({"done": True})]), media_type="text/event-stream")
+    elif action and action.get("reply") == "Okay. Just say Hey CARE when you need me.":
+        sleep = True
     if action and action.get("reply") and user:
         action = follow_up(text, action, user)
         target = action.get("navigate")
@@ -225,6 +242,8 @@ def voice_reply(
         yield _event({"transcript": raw if match else text})
         if target:
             yield _event({"navigate": target})
+        if sleep:
+            yield _event({"sleep": True})
         start = time.time()
         first = True
         for sentence, wav in tts.speak_stream(tokens):

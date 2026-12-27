@@ -113,7 +113,7 @@ class _WakeListenerState extends State<WakeListener> {
 
       if (level > threshold) {
         loud++;
-        if (loud >= 2) heard = true;
+        if (loud >= 3) heard = true;
         lastLoud = now;
       } else {
         loud = 0;
@@ -135,9 +135,11 @@ class _WakeListenerState extends State<WakeListener> {
     final cart = context.read<CartProvider>();
     final awake = DateTime.now().isBefore(_awakeUntil);
     var reply = '';
+    var sleep = false;
 
     await for (final ev in voiceReply(api, wav, wake: !awake)) {
       if (!_canListen || ev['ignored'] == true) return;
+      if (ev['sleep'] == true) sleep = true;
       final heard = ev['transcript'];
       if (heard is String) {
         final t = heard.trim();
@@ -159,7 +161,7 @@ class _WakeListenerState extends State<WakeListener> {
         }
       }
     }
-    _awakeUntil = DateTime.now().add(const Duration(seconds: 20));
+    _awakeUntil = sleep ? DateTime(0) : DateTime.now().add(const Duration(seconds: 12));
     cart.load();
   }
 

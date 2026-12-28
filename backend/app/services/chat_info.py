@@ -2,6 +2,7 @@
 import re
 
 from app.ml.classifiers import classify
+from app.services.complaints import complaint
 from app.ml.model_loader import get_llm
 from app.models.catalog import Brand, Category, ProductVariant
 from app.models.product import Product
@@ -132,6 +133,9 @@ def pick(user, db):
 
 def info_reply(text, user, db):
     """A read-only answer, or None to use the normal support answer."""
+    said = complaint(text, user, db, "chat")
+    if said:
+        return said
     case = care_case(text, user, db)
     if case:
         return case

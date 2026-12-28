@@ -32,6 +32,7 @@ class _WakeListenerState extends State<WakeListener> {
   bool _enabled = true;
   bool _alive = true;
   DateTime _awakeUntil = DateTime(0);
+  DateTime _spokeAt = DateTime(0);
   String _status = '';
   String _caption = '';
 
@@ -113,14 +114,17 @@ class _WakeListenerState extends State<WakeListener> {
 
       if (level > threshold) {
         loud++;
-        if (loud >= 3) heard = true;
+        if (loud >= 2 && !heard) {
+          heard = true;
+          _spokeAt = now;
+        }
         lastLoud = now;
       } else {
         loud = 0;
       }
       if (heard && now.difference(lastLoud) > const Duration(seconds: 1)) break;
-      if (!heard && since > const Duration(seconds: 10)) break;
-      if (since > const Duration(seconds: 15)) break;
+      if (!heard && since > const Duration(seconds: 25)) break;
+      if (heard && now.difference(_spokeAt) > const Duration(seconds: 15)) break;
     }
 
     final out = await _rec.stop();
@@ -133,7 +137,7 @@ class _WakeListenerState extends State<WakeListener> {
   Future<void> _respond(Uint8List wav) async {
     final api = context.read<ApiClient>();
     final cart = context.read<CartProvider>();
-    final awake = DateTime.now().isBefore(_awakeUntil);
+    final awake = _spokeAt.isBefore(_awakeUntil);
     var reply = '';
     var sleep = false;
 
@@ -161,7 +165,11 @@ class _WakeListenerState extends State<WakeListener> {
         }
       }
     }
-    _awakeUntil = sleep ? DateTime(0) : DateTime.now().add(const Duration(seconds: 12));
+    _awakeUntil = sleep ? DateTime(0) : DateTime.now().add(Duration(
+            seconds: RegExp(r'(\?|number\.|yes or no\.)$', caseSensitive: false)
+                    .hasMatch(reply)
+                ? 30
+                : 12));
     cart.load();
   }
 

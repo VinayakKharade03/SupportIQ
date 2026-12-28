@@ -3,6 +3,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import time
 import uuid
 
@@ -29,6 +30,7 @@ from app.routers.support import (
     THANKS_REPLY,
 )
 from app.services import tts
+from app.services.complaints import complaint
 from app.services.session import converse
 from app.services.dialog import dialog, follow_up
 from app.services.screen_commands import screen_command
@@ -107,7 +109,15 @@ def _event(payload: dict) -> str:
     return f"data: {json.dumps(payload)}\n\n"
 
 
+_WHISPER_LOCK = threading.Lock()  # Whisper crashes if two requests use it at once
+
+
 def _transcribe(upload: UploadFile) -> str:
+    with _WHISPER_LOCK:
+        return _transcribe_one(upload)
+
+
+def _transcribe_one(upload: UploadFile) -> str:
     temp_path = os.path.join(tempfile.gettempdir(), f"{uuid.uuid4()}.wav")
     try:
         with open(temp_path, "wb") as f:
@@ -116,6 +126,12 @@ def _transcribe(upload: UploadFile) -> str:
         segments = get_whisper().transcribe(temp_path, language="en", initial_prompt="Hey CARE. Hello CARE. OK CARE.")
         text = " ".join(s.text for s in segments).strip()
         print(f"[TIMING] Transcription: {time.time() - start:.3f}s")
+        woke = WAKE_WORD.match(text)
+        if woke and not re.search(r"\w", text[woke.end():]):
+            plain = " ".join(s.text for s in get_whisper().transcribe(temp_path, language="en", initial_prompt="")).strip()
+            if not re.match(r"\W*(?:hello|hey|hay|okay|ok|take)\W+(?:[ckg]\w*)\b", plain, re.I):
+                print(f"[WAKE] rejected, without hint heard {plain!r}")
+                return "[noise]"
         return text
     finally:
         if os.path.exists(temp_path):
@@ -192,6 +208,10 @@ def voice_reply(
         target = None
     action = converse(text, user, again) if text else None
     if action is None and text:
+        said = complaint(text, user, db, "voice")
+        if said:
+            action = {"reply": said, "navigate": None}
+    if action is None and text:
         action = dialog(text, user, db, shown, current) or screen_command(text)
     if action:
         target = action["navigate"]
@@ -245,7 +265,7 @@ def voice_reply(
         yield _event({"transcript": raw if match else text})
         if target:
             yield _event({"navigate": target})
-        if sleep:
+        if sleep or (action and action.get("reply") == "Okay. Just say Hey CARE when you need me."):
             yield _event({"sleep": True})
         start = time.time()
         first = True
@@ -253,6 +273,7 @@ def voice_reply(
             if first:
                 print(f"[TIMING] Voice first audio: {time.time() - start:.3f}s")
                 first = False
+            print(f"[CARE] {sentence}")
             yield _event({"text": sentence, "audio": base64.b64encode(wav).decode()})
         print(f"[TIMING] Voice reply finished: {time.time() - start:.3f}s")
         if ticket_id:
